@@ -1,0 +1,82 @@
+{
+  "name": "zustand-crypto-market-store",
+  "version": "0.1.0",
+  "description": "Zustand v5 vanilla store with subscribeWithSelector, typed React hooks, and live Hyperliquid WebSocket streams for Hyperliquid perpetuals and 10 crypto exchanges. No API keys needed.",
+  "type": "module",
+  "license": "MIT",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    },
+    "./react": {
+      "types": "./dist/react.d.ts",
+      "import": "./dist/react.js"
+    }
+  },
+  "scripts": {
+    "build": "tsc",
+    "typecheck": "tsc --noEmit",
+    "smoke": "npm run build && node dist/smoke.js"
+  },
+  "keywords": [
+    "zustand",
+    "react",
+    "typescript",
+    "hyperliquid",
+    "crypto",
+    "market-data",
+    "orderbook",
+    "websocket",
+    "state-management",
+    "binance",
+    "bybit",
+    "okx",
+    "coinbase",
+    "kraken",
+    "perpetuals"
+  ],
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "dependencies": {
+    "@siebly/htx-api": "^1.1.0",
+    "@siebly/hyperliquid-api": "^1.0.5",
+    "@siebly/kraken-api": "^1.2.0",
+    "binance": "^3.7.0",
+    "bitget-api": "^3.3.0",
+    "bybit-api": "^4.9.0",
+    "coinbase-api": "^1.4.0",
+    "gateio-api": "^1.7.0",
+    "kucoin-api": "^2.7.0",
+    "okx-api": "^3.2.11",
+    "zustand": "^5.1.0"
+  },
+  "peerDependencies": {
+    "react": "^18.0.0 || ^19.0.0"
+  },
+  "peerDependenciesMeta": {
+    "react": {
+      "optional": true
+    }
+  },
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "@types/react": "^19.0.0",
+    "react": "^19.0.0",
+    "typescript": "^5.8.0"
+  },
+  "files": [
+    "dist"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/harbourlark/zustand-crypto-market-store.git"
+  },
+  "homepage": "https://docs.siebly.com/",
+  "bugs": {
+    "url": "https://github.com/harbourlark/zustand-crypto-market-store/issues"
+  }
+}

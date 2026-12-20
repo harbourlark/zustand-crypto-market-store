@@ -1,0 +1,125 @@
+import { useEffect } from 'react';
+import { useStore } from 'zustand';
+import { useShallow } from 'zustand/react/shallow';
+import { normalizeBase } from './exchanges.js';
+import {
+  candleKey,
+  getDefaultCryptoMarketStore,
+  orderBookKey,
+  type CryptoMarketState,
+  type CryptoMarketStore,
+} from './store.js';
+import type { CandleInterval } from '@siebly/hyperliquid-api';
+import type { ExchangeId } from './types.js';
+
+export { useShallow, useStore };
+
+/**
+ * Builds typed React hooks bound to one store. Components re-render only when the
+ * selected slice changes; stream hooks start the WebSocket in useEffect and stop it on unmount.
+ */
+export function createCryptoMarketHooks(store: CryptoMarketStore) {
+  function useCryptoMarketStore<T>(selector: (state: CryptoMarketState) => T): T {
+    return useStore(store, selector);
+  }
+
+  function useCrossExchangeSpread(symbol: string) {
+    const key = normalizeBase(symbol);
+    return useCryptoMarketStore((s) => s.spreads[key]);
+  }
+
+  function useOrderBook(exchange: ExchangeId, symbol: string) {
+    const key = orderBookKey(exchange, symbol);
+    return useCryptoMarketStore((s) => s.orderBooks[key]);
+  }
+
+  function useHyperliquidPerps() {
+    return useCryptoMarketStore(useShallow((s) => s.hyperliquidPerps));
+  }
+
+  function useHyperliquidCandles(coin: string, interval: CandleInterval = '1h') {
+    const key = candleKey(coin, interval);
+    return useCryptoMarketStore((s) => s.candles[key]);
+  }
+
+  function useHyperliquidAccount(address: string) {
+    const key = address.trim().toLowerCase();
+    return useCryptoMarketStore((s) => s.accounts[key]);
+  }
+
+  function useHyperliquidMid(coin: string) {
+    const base = normalizeBase(coin);
+    return useCryptoMarketStore((s) => s.mids[base]);
+  }
+
+  function useHyperliquidMids() {
+    return useCryptoMarketStore(useShallow((s) => s.mids));
+  }
+
+  function useHyperliquidMidsStreamStatus() {
+    return useCryptoMarketStore((s) => s.midsStreamStatus);
+  }
+
+  function useHyperliquidL2Book(coin: string) {
+    const base = normalizeBase(coin);
+    return useCryptoMarketStore((s) => s.liveOrderBooks[base]);
+  }
+
+  /** Starts the shared allMids stream while any mounted component uses it, stops it when the last one unmounts. */
+  function useHyperliquidMidsStream() {
+    useEffect(() => {
+      const { startHyperliquidMidsStream, stopHyperliquidMidsStream } = store.getState();
+      startHyperliquidMidsStream();
+      return () => stopHyperliquidMidsStream();
+    }, []);
+    return useCryptoMarketStore(
+      useShallow((s) => ({ mids: s.mids, status: s.midsStreamStatus })),
+    );
+  }
+
+  /** Starts the l2Book stream for one coin while mounted and stops it on unmount or coin change. */
+  function useHyperliquidL2BookStream(coin: string) {
+    const base = normalizeBase(coin);
+    useEffect(() => {
+      if (!base) return;
+      const { startHyperliquidL2BookStream, stopHyperliquidL2BookStream } = store.getState();
+      startHyperliquidL2BookStream(base);
+      return () => stopHyperliquidL2BookStream(base);
+    }, [base]);
+    return useCryptoMarketStore((s) => s.liveOrderBooks[base]);
+  }
+
+  return {
+    store,
+    useCryptoMarketStore,
+    useCrossExchangeSpread,
+    useOrderBook,
+    useHyperliquidPerps,
+    useHyperliquidCandles,
+    useHyperliquidAccount,
+    useHyperliquidMid,
+    useHyperliquidMids,
+    useHyperliquidMidsStreamStatus,
+    useHyperliquidL2Book,
+    useHyperliquidMidsStream,
+    useHyperliquidL2BookStream,
+  };
+}
+
+export type CryptoMarketHooks = ReturnType<typeof createCryptoMarketHooks>;
+
+const defaultHooks = createCryptoMarketHooks(getDefaultCryptoMarketStore());
+
+export const defaultCryptoMarketStore: CryptoMarketStore = defaultHooks.store;
+export const useCryptoMarketStore = defaultHooks.useCryptoMarketStore;
+export const useCrossExchangeSpread = defaultHooks.useCrossExchangeSpread;
+export const useOrderBook = defaultHooks.useOrderBook;
+export const useHyperliquidPerps = defaultHooks.useHyperliquidPerps;
+export const useHyperliquidCandles = defaultHooks.useHyperliquidCandles;
+export const useHyperliquidAccount = defaultHooks.useHyperliquidAccount;
+export const useHyperliquidMid = defaultHooks.useHyperliquidMid;
+export const useHyperliquidMids = defaultHooks.useHyperliquidMids;
+export const useHyperliquidMidsStreamStatus = defaultHooks.useHyperliquidMidsStreamStatus;
+export const useHyperliquidL2Book = defaultHooks.useHyperliquidL2Book;
+export const useHyperliquidMidsStream = defaultHooks.useHyperliquidMidsStream;
+export const useHyperliquidL2BookStream = defaultHooks.useHyperliquidL2BookStream;
