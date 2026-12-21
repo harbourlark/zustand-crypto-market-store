@@ -1,6 +1,6 @@
 {
   "name": "zustand-crypto-market-store",
-  "version": "0.1.1",
+  "version": "0.2.0",
   "description": "Zustand v5 crypto market store for Hyperliquid API and 10 crypto exchange APIs: subscribeWithSelector, typed React hooks, live Hyperliquid WebSocket streams, built on the Siebly TypeScript SDKs. No API keys needed.",
   "type": "module",
   "license": "MIT",
@@ -22,7 +22,8 @@
     "build": "tsc",
     "typecheck": "tsc --noEmit",
     "smoke": "npm run build && node dist/smoke.js",
-    "prepublishOnly": "npm run typecheck && npm run build"
+    "prepublishOnly": "npm run typecheck && npm run test",
+    "test": "npm run build && node --test test/*.test.mjs"
   },
   "keywords": [
     "hyperliquid api",

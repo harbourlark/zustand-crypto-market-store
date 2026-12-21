@@ -159,6 +159,7 @@ See [SECURITY.md](SECURITY.md) for reporting details.
 
 - `npm run typecheck`: strict TypeScript with `noUncheckedIndexedAccess`
 - `npm run build`: compile to `dist/`
+- `npm test`: build and run the `node:test` unit suite (validators, selectors, store lifecycle, and 10-SDK catalogue checks)
 - `npm run smoke`: 11 live mainnet checks with zero API keys: 10/10 client cache reuse, 10/10 BTC spread, deduplication and `timeoutMs`, Hyperliquid book, perps, candles and HLP vault, `ValidationError` rejections, and both WebSocket streams synced into the store with `subscribeWithSelector` listeners, clean `destroy()` teardown and a natural event-loop exit
 
 ## Related projects

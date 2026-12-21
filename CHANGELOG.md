@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.2.0 - 2026-12-21
+
+- Added pure typed Zustand selectors in `src/selectors.ts`: `selectBestCrossExchangeVenue`, `selectTopHyperliquidFunding`, `selectOrderBookImbalance`, `selectLiveL2BookImbalance`, `selectActiveStreamSummary`, and `computeOrderBookImbalance`.
+- Added per-coin `l2StreamStatuses` tracking plus `clearError()` and `reset()` store lifecycle actions in `src/store.ts`.
+- Added `useHyperliquidL2BookStreamStatus`, `useHyperliquidTopFunding`, and `useLiveL2BookImbalance` React hooks in `src/react.ts`.
+- Added a `node:test` unit test suite (`test/store.test.mjs`) wired into `npm test`, `prepublishOnly`, and GitHub Actions CI.
+
 ## 0.1.1 - 2026-12-21
 
 - Added lazy per-exchange public Siebly SDK REST client cache (`src/clients.ts`: `getPublicClient`, `getHyperliquidClient`, `publicClientCacheSize`, `clearClientCache`) reused across all 10 exchanges.

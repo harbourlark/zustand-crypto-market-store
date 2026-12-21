@@ -41,3 +41,15 @@ export {
   type CryptoMarketStore,
   type CryptoMarketStoreOptions,
 } from './store.js';
+export {
+  computeOrderBookImbalance,
+  selectActiveStreamSummary,
+  selectBestCrossExchangeVenue,
+  selectLiveL2BookImbalance,
+  selectOrderBookImbalance,
+  selectTopHyperliquidFunding,
+  type ActiveStreamSummary,
+  type BestVenueSummary,
+  type FundingSelectorOptions,
+  type OrderBookImbalance,
+} from './selectors.js';

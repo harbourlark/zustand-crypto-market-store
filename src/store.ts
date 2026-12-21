@@ -48,6 +48,7 @@ export interface CryptoMarketState {
   readonly mids: Readonly<Record<string, number>>;
   readonly midsStreamStatus: StreamStatus;
   readonly liveOrderBooks: Readonly<Record<string, LiveL2Book>>;
+  readonly l2StreamStatuses: Readonly<Record<string, StreamStatus>>;
   readonly lastError: string | null;
 
   fetchCrossExchangeSpread(
@@ -64,6 +65,10 @@ export interface CryptoMarketState {
   /** Reference counted per coin: each start must be matched by a stop. */
   startHyperliquidL2BookStream(coin: string): void;
   stopHyperliquidL2BookStream(coin: string): void;
+  /** Clears the current lastError value. */
+  clearError(): void;
+  /** Closes all active streams and resets cached market state to initial empty slices. */
+  reset(): void;
   /** Closes every active WebSocket stream. The store stays usable for REST actions and can restart streams. */
   destroy(): void;
 }
@@ -119,12 +124,14 @@ export function createCryptoMarketStore(options: CryptoMarketStoreOptions = {}):
         set({ midsStreamStatus: status });
       };
 
-      const closeL2 = (coin: string): void => {
+      const closeL2 = (coin: string, status: StreamStatus = 'stopped'): void => {
         const client = l2Clients.get(coin);
-        if (!client) return;
-        l2Clients.delete(coin);
-        client.removeAllListeners();
-        client.closeAll();
+        if (client) {
+          l2Clients.delete(coin);
+          client.removeAllListeners();
+          client.closeAll();
+        }
+        set((state) => ({ l2StreamStatuses: { ...state.l2StreamStatuses, [coin]: status } }));
       };
 
       return {
@@ -137,6 +144,7 @@ export function createCryptoMarketStore(options: CryptoMarketStoreOptions = {}):
         mids: {},
         midsStreamStatus: 'idle',
         liveOrderBooks: {},
+        l2StreamStatuses: {},
         lastError: null,
 
         async fetchCrossExchangeSpread(symbol, exchangesOrOptions) {
@@ -221,6 +229,7 @@ export function createCryptoMarketStore(options: CryptoMarketStoreOptions = {}):
           if (l2Clients.has(base)) return;
           const ws = openClient();
           l2Clients.set(base, ws);
+          set((state) => ({ l2StreamStatuses: { ...state.l2StreamStatuses, [base]: 'connecting' } }));
 
           const toLevels = (rows: ReadonlyArray<{ px: string; sz: string }>): BookLevel[] =>
             rows
@@ -238,13 +247,26 @@ export function createCryptoMarketStore(options: CryptoMarketStoreOptions = {}):
               updateCount: (previous?.updateCount ?? 0) + 1,
               receivedAt: new Date().toISOString(),
             };
-            set((state) => ({ liveOrderBooks: { ...state.liveOrderBooks, [base]: live } }));
+            set((state) => ({
+              liveOrderBooks: { ...state.liveOrderBooks, [base]: live },
+              l2StreamStatuses: { ...state.l2StreamStatuses, [base]: 'live' },
+            }));
           });
           ws.on('exception', (err: unknown) => {
-            if (l2Clients.get(base) === ws) set({ lastError: toError(err).message });
+            if (l2Clients.get(base) === ws) {
+              set((state) => ({
+                l2StreamStatuses: { ...state.l2StreamStatuses, [base]: 'error' },
+                lastError: toError(err).message,
+              }));
+            }
           });
           ws.subscribe({ type: 'l2Book', coin: base }).catch((err: unknown) => {
-            if (l2Clients.get(base) === ws) set({ lastError: toError(err).message });
+            if (l2Clients.get(base) === ws) {
+              set((state) => ({
+                l2StreamStatuses: { ...state.l2StreamStatuses, [base]: 'error' },
+                lastError: toError(err).message,
+              }));
+            }
           });
         },
 
@@ -259,11 +281,34 @@ export function createCryptoMarketStore(options: CryptoMarketStoreOptions = {}):
           closeL2(base);
         },
 
+        clearError() {
+          set({ lastError: null });
+        },
+
+        reset() {
+          midsRefs = 0;
+          l2Refs.clear();
+          closeMids('idle');
+          for (const coin of [...l2Clients.keys()]) closeL2(coin, 'idle');
+          set({
+            spreads: {},
+            orderBooks: {},
+            hyperliquidPerps: [],
+            candles: {},
+            accounts: {},
+            mids: {},
+            midsStreamStatus: 'idle',
+            liveOrderBooks: {},
+            l2StreamStatuses: {},
+            lastError: null,
+          });
+        },
+
         destroy() {
           midsRefs = 0;
           l2Refs.clear();
           closeMids('stopped');
-          for (const coin of [...l2Clients.keys()]) closeL2(coin);
+          for (const coin of [...l2Clients.keys()]) closeL2(coin, 'stopped');
         },
       };
     }),

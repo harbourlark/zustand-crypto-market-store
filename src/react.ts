@@ -10,6 +10,11 @@ import {
   type CryptoMarketStore,
 } from './store.js';
 import type { CandleInterval } from '@siebly/hyperliquid-api';
+import {
+  selectLiveL2BookImbalance,
+  selectTopHyperliquidFunding,
+  type FundingSelectorOptions,
+} from './selectors.js';
 import type { ExchangeId } from './types.js';
 
 export { useShallow, useStore };
@@ -84,6 +89,19 @@ export function createCryptoMarketHooks(store: CryptoMarketStore) {
     return useCryptoMarketStore((s) => s.liveOrderBooks[base]);
   }
 
+  function useHyperliquidL2BookStreamStatus(coin: string) {
+    const base = normalizeBase(coin);
+    return useCryptoMarketStore((s) => s.l2StreamStatuses[base] ?? 'idle');
+  }
+
+  function useHyperliquidTopFunding(options?: FundingSelectorOptions) {
+    return useCryptoMarketStore(useShallow((s) => selectTopHyperliquidFunding(s, options)));
+  }
+
+  function useLiveL2BookImbalance(coin: string) {
+    return useCryptoMarketStore(useShallow((s) => selectLiveL2BookImbalance(s, coin)));
+  }
+
   /** Starts the shared allMids stream while any mounted component uses it, stops it when the last one unmounts. */
   function useHyperliquidMidsStream() {
     useEffect(() => {
@@ -120,6 +138,9 @@ export function createCryptoMarketHooks(store: CryptoMarketStore) {
     useHyperliquidMids,
     useHyperliquidMidsStreamStatus,
     useHyperliquidL2Book,
+    useHyperliquidL2BookStreamStatus,
+    useHyperliquidTopFunding,
+    useLiveL2BookImbalance,
     useHyperliquidMidsStream,
     useHyperliquidL2BookStream,
   };
@@ -140,5 +161,8 @@ export const useHyperliquidMid = defaultHooks.useHyperliquidMid;
 export const useHyperliquidMids = defaultHooks.useHyperliquidMids;
 export const useHyperliquidMidsStreamStatus = defaultHooks.useHyperliquidMidsStreamStatus;
 export const useHyperliquidL2Book = defaultHooks.useHyperliquidL2Book;
+export const useHyperliquidL2BookStreamStatus = defaultHooks.useHyperliquidL2BookStreamStatus;
+export const useHyperliquidTopFunding = defaultHooks.useHyperliquidTopFunding;
+export const useLiveL2BookImbalance = defaultHooks.useLiveL2BookImbalance;
 export const useHyperliquidMidsStream = defaultHooks.useHyperliquidMidsStream;
 export const useHyperliquidL2BookStream = defaultHooks.useHyperliquidL2BookStream;
