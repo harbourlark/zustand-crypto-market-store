@@ -1,4 +1,12 @@
-import { createCryptoMarketStore } from './index.js';
+import {
+  ValidationError,
+  clearClientCache,
+  createCryptoMarketStore,
+  fetchCrossExchangeSpread,
+  getPublicClient,
+  publicClientCacheSize,
+  type ExchangeId,
+} from './index.js';
 
 const HLP_VAULT = '0xdfc24b077bc1425ad1dea75bcb6f8158e10df303';
 const store = createCryptoMarketStore();
@@ -41,6 +49,17 @@ await check('1. exchanges', async () => {
   return list.length + '/10 exchanges: ' + list.map((e) => e.name + ' (' + e.sdk + ')').join(', ');
 });
 
+await check('1b. Siebly SDK client cache cold to warm', async () => {
+  clearClientCache();
+  assert(publicClientCacheSize() === 0, 'cache not empty after clear');
+  const ids: ExchangeId[] = store.getState().exchanges.map((e) => e.id);
+  const cold = ids.map((id) => getPublicClient(id));
+  assert(publicClientCacheSize() === 10, 'expected 10 cached clients, got ' + publicClientCacheSize());
+  const reused = ids.filter((id, i) => getPublicClient(id) === cold[i]).length;
+  assert(reused === 10, 'only ' + reused + '/10 clients reused');
+  return 'cold 0 to warm ' + publicClientCacheSize() + '/10 clients, ' + reused + '/10 reused on second lookup';
+});
+
 await check('2. fetchCrossExchangeSpread(BTC)', async () => {
   let fired = 0;
   const unsubscribe = store.subscribe(
@@ -60,6 +79,23 @@ await check('2. fetchCrossExchangeSpread(BTC)', async () => {
     snap.tickers.length + '/10 ok, ' + snap.errors.length + ' errors, selector fired ' + fired + 'x, ' +
     'best bid ' + snap.bestBidExchange + ' ' + snap.bestBidPrice + ', best ask ' + snap.bestAskExchange + ' ' + snap.bestAskPrice +
     ', cross-exchange spread ' + snap.crossExchangeSpreadBps + ' bps | ' + rows.join(' | ')
+  );
+});
+
+await check('2b. dedupe + timeoutMs options', async () => {
+  const snap = await fetchCrossExchangeSpread('btc-usdt', {
+    exchanges: ['hyperliquid', 'binance', 'hyperliquid', 'okx', 'binance'],
+    timeoutMs: 10_000,
+  });
+  const venues = [...snap.tickers.map((t) => t.exchange), ...snap.errors.map((e) => e.exchange)];
+  assert(venues.length === 3, 'expected 3 deduplicated venues, got ' + venues.length);
+  const legacy = await store.getState().fetchCrossExchangeSpread('ETH', ['coinbase', 'kraken', 'coinbase']);
+  assert(legacy.tickers.length + legacy.errors.length === 2, 'array form not deduplicated');
+  const tight = await fetchCrossExchangeSpread('BTC', { exchanges: ['binance'], timeoutMs: 100 });
+  assert(tight.tickers.length + tight.errors.length === 1, 'timeout venue not isolated');
+  return (
+    '5 requested to 3 venues (' + venues.join(', ') + '), legacy array form 3 to 2, 100ms timeout isolated: ' +
+    (tight.errors.length === 1 ? 'reported in errors[]' : 'answered in time')
   );
 });
 
@@ -116,6 +152,30 @@ await check('6. fetchHyperliquidAccount(HLP vault)', async () => {
   );
 });
 
+await check('6b. ValidationError rejections', async () => {
+  const cases: Array<[string, () => Promise<unknown>]> = [
+    ['symbol', () => fetchCrossExchangeSpread('BTC$')],
+    ['exchange', () => store.getState().fetchOrderBook('bitmex' as ExchangeId, 'BTC')],
+    ['depth', () => store.getState().fetchOrderBook('binance', 'BTC', 0)],
+    ['limit', () => store.getState().fetchHyperliquidCandles('BTC', '1h', 501)],
+    ['interval', () => store.getState().fetchHyperliquidCandles('BTC', '7m' as '1m', 5)],
+    ['timeoutMs', () => fetchCrossExchangeSpread('BTC', { timeoutMs: 5 })],
+    ['exchanges', () => fetchCrossExchangeSpread('BTC', ['nope' as ExchangeId])],
+  ];
+  let rejected = 0;
+  for (const [field, run] of cases) {
+    try {
+      await run();
+    } catch (err) {
+      if (err instanceof ValidationError) rejected += 1;
+      else throw new Error(field + ' threw a non-ValidationError');
+      continue;
+    }
+    throw new Error(field + ' was accepted');
+  }
+  return rejected + '/' + cases.length + ' invalid inputs rejected with ValidationError before any network call';
+});
+
 await check('7. startHyperliquidMidsStream()', async () => {
   let fired = 0;
   const unsubscribe = store.subscribe(
@@ -125,6 +185,8 @@ await check('7. startHyperliquidMidsStream()', async () => {
     },
   );
   store.getState().startHyperliquidMidsStream();
+  store.getState().startHyperliquidMidsStream();
+  store.getState().stopHyperliquidMidsStream();
   try {
     await waitFor(30_000, (done) =>
       store.subscribe(
@@ -142,7 +204,7 @@ await check('7. startHyperliquidMidsStream()', async () => {
   assert(midsStreamStatus === 'stopped', 'mids stream not stopped, status ' + midsStreamStatus);
   assert(fired >= 1, 'BTC mid selector did not fire');
   const picks = ['BTC', 'ETH', 'SOL', 'HYPE'].map((c) => c + ' ' + mids[c]).join(', ');
-  return picks + ' (' + Object.keys(mids).length + ' mids), BTC selector fired ' + fired + 'x, stopped cleanly';
+  return picks + ' (' + Object.keys(mids).length + ' mids), BTC selector fired ' + fired + 'x, ref-counted 2 starts / 2 stops, stopped cleanly';
 });
 
 await check('8. startHyperliquidL2BookStream(BTC) + destroy()', async () => {
@@ -177,4 +239,5 @@ await check('8. startHyperliquidL2BookStream(BTC) + destroy()', async () => {
 });
 
 console.log(failures === 0 ? 'ALL ' + passed + ' CHECKS PASSED' : failures + ' CHECK(S) FAILED');
-process.exit(failures === 0 ? 0 : 1);
+// No process.exit(): destroy() must leave no open sockets or timers so the event loop drains naturally.
+process.exitCode = failures === 0 ? 0 : 1;

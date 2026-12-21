@@ -1,0 +1,13 @@
+# Changelog
+
+## 0.1.1 - 2026-12-21
+
+- Added lazy per-exchange public Siebly SDK REST client cache (`src/clients.ts`: `getPublicClient`, `getHyperliquidClient`, `publicClientCacheSize`, `clearClientCache`) reused across all 10 exchanges.
+- Added `ValidationError` and strict input validators plus order-preserving exchange/coin deduplication (`src/validation.ts`), wired through every fetcher and store action.
+- Added `CrossExchangeSpreadOptions` with optional per-venue `timeoutMs` isolation on `fetchCrossExchangeSpread`, the store's spread action, and `useCrossExchangeSpread` (exchange array arguments still work).
+- Tightened stream reference counting so `destroy()` tears down every socket and the event loop exits naturally.
+- Updated `package.json` metadata, exports (`./package.json`), `prepublishOnly`, clean `files` list excluding `dist/smoke.*`, and expanded documentation (`README.md`, `SECURITY.md`, `CONTRIBUTING.md`).
+
+## 0.1.0 - 2026-12-20
+
+- Initial release with a Zustand v5 vanilla store, `subscribeWithSelector`, typed React hooks, and live Hyperliquid WebSocket streams across all 10 active Siebly SDKs.

@@ -15,7 +15,16 @@ import {
   fetchOrderBook as loadOrderBook,
   finalizeBook,
   normalizeBase,
+  type CrossExchangeSpreadOptions,
 } from './exchanges.js';
+import {
+  isHyperliquidAddress,
+  validateCandleInterval,
+  validateDepth,
+  validateEvmAddress,
+  validateLimit,
+  validateSymbol,
+} from './validation.js';
 import {
   type BookLevel,
   type Candle,
@@ -41,7 +50,10 @@ export interface CryptoMarketState {
   readonly liveOrderBooks: Readonly<Record<string, LiveL2Book>>;
   readonly lastError: string | null;
 
-  fetchCrossExchangeSpread(symbol: string): Promise<CrossExchangeSpread>;
+  fetchCrossExchangeSpread(
+    symbol: string,
+    exchangesOrOptions?: ReadonlyArray<ExchangeId> | CrossExchangeSpreadOptions,
+  ): Promise<CrossExchangeSpread>;
   fetchOrderBook(exchange: ExchangeId, symbol: string, depth?: number): Promise<NormalizedOrderBook>;
   fetchHyperliquidPerps(limit?: number): Promise<HyperliquidPerpSummary[]>;
   fetchHyperliquidCandles(coin: string, interval?: CandleInterval, limit?: number): Promise<Candle[]>;
@@ -70,11 +82,7 @@ export const quietLogger: DefaultLogger = {
   error: () => {},
 };
 
-const ADDRESS_PATTERN = /^0x[0-9a-fA-F]{40}$/;
-
-export function isHyperliquidAddress(value: string): boolean {
-  return ADDRESS_PATTERN.test(value);
-}
+export { isHyperliquidAddress };
 
 export function orderBookKey(exchange: ExchangeId, symbol: string): string {
   return exchange + ':' + normalizeBase(symbol);
@@ -89,7 +97,7 @@ function toError(err: unknown): Error {
 }
 
 export function createCryptoMarketStore(options: CryptoMarketStoreOptions = {}): CryptoMarketStore {
-  const l2Depth = Math.max(1, Math.min(options.l2BookDepth ?? 10, 50));
+  const l2Depth = validateDepth(options.l2BookDepth ?? 10, 'l2BookDepth');
   const logger = options.logger ?? quietLogger;
 
   let midsClient: HyperliquidWsClient | null = null;
@@ -131,13 +139,14 @@ export function createCryptoMarketStore(options: CryptoMarketStoreOptions = {}):
         liveOrderBooks: {},
         lastError: null,
 
-        async fetchCrossExchangeSpread(symbol) {
-          const spread = await loadCrossExchangeSpread(symbol);
+        async fetchCrossExchangeSpread(symbol, exchangesOrOptions) {
+          const spread = await loadCrossExchangeSpread(symbol, exchangesOrOptions);
           set((state) => ({ spreads: { ...state.spreads, [spread.symbol]: spread } }));
           return spread;
         },
 
         async fetchOrderBook(exchange, symbol, depth = 10) {
+          validateDepth(depth);
           const book = await loadOrderBook(exchange, symbol, depth);
           set((state) => ({ orderBooks: { ...state.orderBooks, [orderBookKey(exchange, symbol)]: book } }));
           return book;
@@ -150,19 +159,22 @@ export function createCryptoMarketStore(options: CryptoMarketStoreOptions = {}):
         },
 
         async fetchHyperliquidCandles(coin, interval = '1h', limit = 24) {
+          validateCandleInterval(interval);
+          validateLimit(limit);
           const candles = await loadHyperliquidCandles(coin, interval, limit);
           set((state) => ({ candles: { ...state.candles, [candleKey(coin, interval)]: candles } }));
           return candles;
         },
 
         async fetchHyperliquidAccount(address) {
-          const trimmed = address.trim();
-          if (!isHyperliquidAddress(trimmed)) {
-            const message = 'Invalid Hyperliquid address: ' + address + ' (expected 0x followed by 40 hex characters)';
-            set({ lastError: message });
-            throw new Error(message);
+          let validated: string;
+          try {
+            validated = validateEvmAddress(address);
+          } catch (err) {
+            set({ lastError: toError(err).message });
+            throw err;
           }
-          const account = await loadHyperliquidAccount(trimmed.toLowerCase());
+          const account = await loadHyperliquidAccount(validated);
           set((state) => ({ accounts: { ...state.accounts, [account.address]: account }, lastError: null }));
           return account;
         },
@@ -204,8 +216,7 @@ export function createCryptoMarketStore(options: CryptoMarketStoreOptions = {}):
         },
 
         startHyperliquidL2BookStream(coin) {
-          const base = normalizeBase(coin);
-          if (!base) return;
+          const base = validateSymbol(coin, 'coin');
           l2Refs.set(base, (l2Refs.get(base) ?? 0) + 1);
           if (l2Clients.has(base)) return;
           const ws = openClient();
@@ -240,8 +251,11 @@ export function createCryptoMarketStore(options: CryptoMarketStoreOptions = {}):
         stopHyperliquidL2BookStream(coin) {
           const base = normalizeBase(coin);
           const refs = Math.max(0, (l2Refs.get(base) ?? 0) - 1);
-          l2Refs.set(base, refs);
-          if (refs > 0) return;
+          if (refs > 0) {
+            l2Refs.set(base, refs);
+            return;
+          }
+          l2Refs.delete(base);
           closeL2(base);
         },
 

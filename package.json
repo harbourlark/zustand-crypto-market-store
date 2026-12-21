@@ -1,9 +1,10 @@
 {
   "name": "zustand-crypto-market-store",
-  "version": "0.1.0",
-  "description": "Zustand v5 vanilla store with subscribeWithSelector, typed React hooks, and live Hyperliquid WebSocket streams for Hyperliquid perpetuals and 10 crypto exchanges. No API keys needed.",
+  "version": "0.1.1",
+  "description": "Zustand v5 crypto market store for Hyperliquid API and 10 crypto exchange APIs: subscribeWithSelector, typed React hooks, live Hyperliquid WebSocket streams, built on the Siebly TypeScript SDKs. No API keys needed.",
   "type": "module",
   "license": "MIT",
+  "author": "harbourlark",
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
   "exports": {
@@ -14,29 +15,42 @@
     "./react": {
       "types": "./dist/react.d.ts",
       "import": "./dist/react.js"
-    }
+    },
+    "./package.json": "./package.json"
   },
   "scripts": {
     "build": "tsc",
     "typecheck": "tsc --noEmit",
-    "smoke": "npm run build && node dist/smoke.js"
+    "smoke": "npm run build && node dist/smoke.js",
+    "prepublishOnly": "npm run typecheck && npm run build"
   },
   "keywords": [
+    "hyperliquid api",
+    "hyperliquid sdk",
+    "hyperliquid typescript sdk",
+    "hyperliquid javascript sdk",
+    "binance api",
+    "binance typescript sdk",
+    "crypto exchange api",
     "zustand",
-    "react",
+    "zustand store",
+    "react state management",
+    "react hooks",
     "typescript",
-    "hyperliquid",
-    "crypto",
-    "market-data",
-    "orderbook",
     "websocket",
-    "state-management",
+    "orderbook",
+    "market-data",
+    "hyperliquid",
     "binance",
     "bybit",
     "okx",
+    "bitget",
+    "kucoin",
+    "gateio",
     "coinbase",
     "kraken",
-    "perpetuals"
+    "htx",
+    "siebly"
   ],
   "engines": {
     "node": ">=20.0.0"
@@ -69,13 +83,18 @@
     "typescript": "^5.8.0"
   },
   "files": [
-    "dist"
+    "dist",
+    "!dist/smoke.*",
+    "README.md",
+    "LICENSE",
+    "CHANGELOG.md",
+    "SECURITY.md"
   ],
   "repository": {
     "type": "git",
     "url": "git+https://github.com/harbourlark/zustand-crypto-market-store.git"
   },
-  "homepage": "https://docs.siebly.com/",
+  "homepage": "https://github.com/harbourlark/zustand-crypto-market-store#readme",
   "bugs": {
     "url": "https://github.com/harbourlark/zustand-crypto-market-store/issues"
   }

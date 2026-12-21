@@ -1,7 +1,7 @@
 import { useEffect } from 'react';
 import { useStore } from 'zustand';
 import { useShallow } from 'zustand/react/shallow';
-import { normalizeBase } from './exchanges.js';
+import { normalizeBase, type CrossExchangeSpreadOptions } from './exchanges.js';
 import {
   candleKey,
   getDefaultCryptoMarketStore,
@@ -23,8 +23,27 @@ export function createCryptoMarketHooks(store: CryptoMarketStore) {
     return useStore(store, selector);
   }
 
-  function useCrossExchangeSpread(symbol: string) {
+  /**
+   * Selects the cached spread for a symbol. When options or an exchange list are given, the hook also
+   * loads the snapshot on mount (with optional per-venue timeoutMs isolation) and refetches when they change.
+   */
+  function useCrossExchangeSpread(
+    symbol: string,
+    exchangesOrOptions?: ReadonlyArray<ExchangeId> | CrossExchangeSpreadOptions,
+  ) {
     const key = normalizeBase(symbol);
+    const optionsKey = exchangesOrOptions === undefined ? '' : JSON.stringify(exchangesOrOptions);
+    useEffect(() => {
+      if (exchangesOrOptions === undefined || !key) return;
+      store
+        .getState()
+        .fetchCrossExchangeSpread(key, exchangesOrOptions)
+        .catch((err: unknown) => {
+          store.setState({ lastError: err instanceof Error ? err.message : String(err) });
+        });
+      // optionsKey captures exchangesOrOptions by value so inline objects do not refetch every render
+      // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [key, optionsKey]);
     return useCryptoMarketStore((s) => s.spreads[key]);
   }
 
