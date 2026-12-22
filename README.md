@@ -1,6 +1,7 @@
 # zustand-crypto-market-store
 
 [![CI](https://github.com/harbourlark/zustand-crypto-market-store/actions/workflows/ci.yml/badge.svg)](https://github.com/harbourlark/zustand-crypto-market-store/actions/workflows/ci.yml)
+[![npm](https://img.shields.io/npm/v/zustand-crypto-market-store.svg)](https://www.npmjs.com/package/zustand-crypto-market-store)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 [![Node.js >= 20](https://img.shields.io/badge/node-%3E%3D20-brightgreen.svg)](package.json)
 [![TypeScript](https://img.shields.io/badge/TypeScript-strict-3178c6.svg)](tsconfig.json)
