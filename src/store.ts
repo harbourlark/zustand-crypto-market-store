@@ -18,6 +18,11 @@ import {
   type CrossExchangeSpreadOptions,
 } from './exchanges.js';
 import {
+  createWatchlistManager,
+  type CrossExchangeWatchlist,
+  type CrossExchangeWatchlistOptions,
+} from './watchlist.js';
+import {
   isHyperliquidAddress,
   validateCandleInterval,
   validateDepth,
@@ -49,7 +54,17 @@ export interface CryptoMarketState {
   readonly midsStreamStatus: StreamStatus;
   readonly liveOrderBooks: Readonly<Record<string, LiveL2Book>>;
   readonly l2StreamStatuses: Readonly<Record<string, StreamStatus>>;
+  readonly crossExchangeWatchlists: Readonly<Record<string, CrossExchangeWatchlist>>;
   readonly lastError: string | null;
+
+  /** Starts or shares a polling cross-exchange watchlist. Returns an idempotent release function. */
+  subscribeCrossExchangeWatchlist(
+    id: string,
+    symbols: ReadonlyArray<string>,
+    options?: CrossExchangeWatchlistOptions,
+  ): () => void;
+  /** Refreshes an active watchlist, joining any refresh already in progress. */
+  refreshCrossExchangeWatchlist(id: string): Promise<CrossExchangeWatchlist>;
 
   fetchCrossExchangeSpread(
     symbol: string,
@@ -65,11 +80,15 @@ export interface CryptoMarketState {
   /** Reference counted per coin: each start must be matched by a stop. */
   startHyperliquidL2BookStream(coin: string): void;
   stopHyperliquidL2BookStream(coin: string): void;
+  /** Acquires the shared allMids stream and returns an idempotent release tied to that socket. */
+  subscribeHyperliquidMidsStream(): () => void;
+  /** Acquires the shared l2Book stream for a coin and returns an idempotent release tied to that socket. */
+  subscribeHyperliquidL2BookStream(coin: string): () => void;
   /** Clears the current lastError value. */
   clearError(): void;
-  /** Closes all active streams and resets cached market state to initial empty slices. */
+  /** Closes all active streams, stops watchlists and resets cached market state to initial empty slices. */
   reset(): void;
-  /** Closes every active WebSocket stream. The store stays usable for REST actions and can restart streams. */
+  /** Closes every active WebSocket stream and stops watchlists. The store stays usable for REST actions and can restart streams. */
   destroy(): void;
 }
 
@@ -112,6 +131,7 @@ export function createCryptoMarketStore(options: CryptoMarketStoreOptions = {}):
 
   return createStore<CryptoMarketState>()(
     subscribeWithSelector((set, get) => {
+      const watchlists = createWatchlistManager((crossExchangeWatchlists) => set({ crossExchangeWatchlists }));
       const openClient = (): HyperliquidWsClient => new HyperliquidWsClient({ connectionTimeout: 10_000 }, logger);
 
       const closeMids = (status: StreamStatus): void => {
@@ -141,6 +161,9 @@ export function createCryptoMarketStore(options: CryptoMarketStoreOptions = {}):
         hyperliquidPerps: [],
         candles: {},
         accounts: {},
+        crossExchangeWatchlists: {},
+        subscribeCrossExchangeWatchlist: (id, symbols, options) => watchlists.subscribe(id, symbols, options),
+        refreshCrossExchangeWatchlist: (id) => watchlists.refresh(id),
         mids: {},
         midsStreamStatus: 'idle',
         liveOrderBooks: {},
@@ -281,11 +304,39 @@ export function createCryptoMarketStore(options: CryptoMarketStoreOptions = {}):
           closeL2(base);
         },
 
+        subscribeHyperliquidMidsStream() {
+          get().startHyperliquidMidsStream();
+          const acquired = midsClient;
+          let released = false;
+          return () => {
+            if (released) return;
+            released = true;
+            if (acquired !== null && midsClient === acquired) {
+              get().stopHyperliquidMidsStream();
+            }
+          };
+        },
+
+        subscribeHyperliquidL2BookStream(coin) {
+          const base = validateSymbol(coin, 'coin');
+          get().startHyperliquidL2BookStream(base);
+          const acquired = l2Clients.get(base);
+          let released = false;
+          return () => {
+            if (released) return;
+            released = true;
+            if (acquired !== undefined && l2Clients.get(base) === acquired) {
+              get().stopHyperliquidL2BookStream(base);
+            }
+          };
+        },
+
         clearError() {
           set({ lastError: null });
         },
 
         reset() {
+          watchlists.stopAll();
           midsRefs = 0;
           l2Refs.clear();
           closeMids('idle');
@@ -296,6 +347,7 @@ export function createCryptoMarketStore(options: CryptoMarketStoreOptions = {}):
             hyperliquidPerps: [],
             candles: {},
             accounts: {},
+            crossExchangeWatchlists: {},
             mids: {},
             midsStreamStatus: 'idle',
             liveOrderBooks: {},
@@ -305,6 +357,7 @@ export function createCryptoMarketStore(options: CryptoMarketStoreOptions = {}):
         },
 
         destroy() {
+          watchlists.stopAll();
           midsRefs = 0;
           l2Refs.clear();
           closeMids('stopped');

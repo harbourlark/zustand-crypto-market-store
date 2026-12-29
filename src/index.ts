@@ -1,5 +1,13 @@
 export * from './types.js';
 export {
+  crossExchangeWatchlistKey,
+  type CrossExchangeWatchlist,
+  type CrossExchangeWatchlistOptions,
+  type WatchlistEntry,
+  type WatchlistPricePoint,
+  type WatchlistQuote,
+} from './watchlist.js';
+export {
   EXCHANGE_INFOS,
   fetchCrossExchangeSpread,
   fetchHyperliquidAccount,

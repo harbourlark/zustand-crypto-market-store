@@ -54,10 +54,19 @@ The Siebly SDKs handle all base URLs, request signing, WebSocket heartbeats, and
 ## Install
 
 ```bash
+npm install zustand-crypto-market-store
+```
+
+Or clone the repository and run the live examples (no API keys needed):
+
+```bash
 git clone https://github.com/harbourlark/zustand-crypto-market-store.git
 cd zustand-crypto-market-store
 npm ci
-npm run smoke   # live mainnet checks, no keys
+npm run example:watchlist -- BTC ETH SOL
+npm run example:watchlist -- BTC ETH --once   # one snapshot, then exit
+npm run example:streams                       # shared Hyperliquid WebSocket streams
+npm run smoke                                 # live mainnet checks
 ```
 
 ## Vanilla store (zustand/vanilla)
@@ -96,6 +105,7 @@ store.getState().destroy(); // closes every WebSocket
 | `accounts` | `Record<string, HyperliquidAccountSummary>` keyed by lowercase address |
 | `mids`, `midsStreamStatus` | Live Hyperliquid `allMids` prices and stream status |
 | `liveOrderBooks` | `Record<string, LiveL2Book>` keyed by coin, with an `updateCount` |
+| `crossExchangeWatchlists` | `Record<string, CrossExchangeWatchlist>` of active cross-exchange watchlists keyed by watchlist id |
 
 ### Actions
 
@@ -106,9 +116,81 @@ store.getState().destroy(); // closes every WebSocket
 - `fetchHyperliquidAccount(address)`: strictly validates `0x` followed by 40 hex characters before any request (try the public HLP vault `0xdfc24b077bc1425ad1dea75bcb6f8158e10df303`).
 - `startHyperliquidMidsStream()` / `stopHyperliquidMidsStream()`: `@siebly/hyperliquid-api` `WebsocketClient` `allMids`.
 - `startHyperliquidL2BookStream(coin)` / `stopHyperliquidL2BookStream(coin)`: `@siebly/hyperliquid-api` `WebsocketClient` `l2Book`.
+- `subscribeHyperliquidMidsStream()` / `subscribeHyperliquidL2BookStream(coin)`: start or share the same streams and return a release function. Each release is safe to call more than once and only affects the socket it acquired, so late cleanup after `destroy()` or `reset()` cannot close a restarted stream.
+- `subscribeCrossExchangeWatchlist(id, symbols, options?)` / `refreshCrossExchangeWatchlist(id)`: see [cross-exchange watchlists](#cross-exchange-watchlists).
 - `destroy()`: closes all active WebSocket streams. The store can restart streams afterwards.
 
 Stream starts and stops are reference counted, so several consumers can share one socket and it closes only when the last one stops.
+
+## Cross-exchange watchlists
+
+Keep a list of assets refreshed across all 10 exchanges by default. The store fetches immediately, then waits for the interval after each refresh finishes, so slow requests never overlap. Subscribers using the same id, symbols and options share one polling loop.
+
+```ts
+import { createCryptoMarketStore } from 'zustand-crypto-market-store';
+
+const store = createCryptoMarketStore();
+
+const release = store.getState().subscribeCrossExchangeWatchlist(
+  'dashboard',
+  ['BTC', 'ETH', 'SOL'],
+  {
+    intervalMs: 15_000,
+    timeoutMs: 8_000,
+    concurrency: 10,
+    historySize: 30,
+  },
+);
+
+const unsubscribe = store.subscribe(
+  (s) => s.crossExchangeWatchlists.dashboard?.refreshCount,
+  () => {
+    const watchlist = store.getState().crossExchangeWatchlists.dashboard;
+    for (const entry of watchlist?.entries ?? []) {
+      console.log(entry.symbol, entry.medianPrice, entry.status);
+    }
+  },
+);
+
+await store.getState().refreshCrossExchangeWatchlist('dashboard');
+
+// When the dashboard is no longer needed:
+unsubscribe();
+release();
+```
+
+Each asset entry contains its median price, per-exchange quotes, each venue's deviation from the median in basis points, and a bounded price history. If an exchange fails or times out, its previous quote remains with `stale: true` and is excluded from the median. When every exchange fails, the next refresh is delayed with exponential backoff, up to one minute (or the configured interval if that is longer). Hyperliquid uses perpetual markets and Coinbase and Kraken quote in USD; other venues quote in USDT. Prices are compared as returned, without currency conversion.
+
+| Option | Default | Description |
+| --- | --- | --- |
+| `exchanges` | All 10 | Subset of supported exchanges |
+| `intervalMs` | `10000` | Delay between refreshes, 1000 to 3600000 ms |
+| `timeoutMs` | `8000` | Timeout per exchange request, 100 to 60000 ms |
+| `concurrency` | `10` | Simultaneous exchange requests per watchlist, 1 to 50 |
+| `historySize` | `30` | Retained median price samples per asset, 0 to 500 |
+| `pauseWhenHidden` | `true` | Pause scheduled refreshes while a browser tab is hidden and refresh when it becomes visible |
+
+A watchlist accepts 1 to 20 assets. When the last subscriber calls its release function, polling stops and the watchlist is removed. `destroy()` and `reset()` stop and remove every watchlist. Results from released watchlists are discarded. See the [runnable watchlist example](https://github.com/harbourlark/zustand-crypto-market-store/blob/main/examples/cross-exchange-watchlist.ts).
+
+In React, use `useCrossExchangeWatchlist`. Components with equivalent assets and options automatically share the same watchlist:
+
+```tsx
+import { useCrossExchangeWatchlist } from 'zustand-crypto-market-store/react';
+
+function MarketWatchlist() {
+  const watchlist = useCrossExchangeWatchlist(['BTC', 'ETH', 'SOL']);
+  if (!watchlist || watchlist.entries.length === 0) return <p>Loading market data...</p>;
+  return (
+    <ul>
+      {watchlist.entries.map((entry) => (
+        <li key={entry.symbol}>
+          {entry.symbol}: {entry.medianPrice ?? 'unavailable'} ({entry.status})
+        </li>
+      ))}
+    </ul>
+  );
+}
+```
 
 ## React hooks
 
@@ -161,6 +243,9 @@ See [SECURITY.md](SECURITY.md) for reporting details.
 - `npm run typecheck`: strict TypeScript with `noUncheckedIndexedAccess`
 - `npm run build`: compile to `dist/`
 - `npm test`: build and run the `node:test` unit suite (validators, selectors, store lifecycle, and 10-SDK catalogue checks)
+- `npm run build:examples`: typecheck and compile the runnable examples
+- `npm run example:watchlist`: live cross-exchange watchlist; add `-- BTC ETH --once` for a single snapshot
+- `npm run example:streams`: shared live Hyperliquid price and order book streams
 - `npm run smoke`: 11 live mainnet checks with zero API keys: 10/10 client cache reuse, 10/10 BTC spread, deduplication and `timeoutMs`, Hyperliquid book, perps, candles and HLP vault, `ValidationError` rejections, and both WebSocket streams synced into the store with `subscribeWithSelector` listeners, clean `destroy()` teardown and a natural event-loop exit
 
 ## Related projects

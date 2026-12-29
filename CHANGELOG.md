@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- Added shared cross-exchange watchlists across all 10 active Siebly SDKs, with bounded request concurrency, polling, hidden-tab pausing, stale quote tracking, median prices, price history and the `useCrossExchangeWatchlist` React hook.
+- Added `subscribeHyperliquidMidsStream()` and `subscribeHyperliquidL2BookStream()`, which return idempotent release functions tied to the acquired socket. React stream hooks now use these so late cleanup after `destroy()` or `reset()` does not close a newer stream.
+- Added runnable watchlist and shared WebSocket stream examples.
 ## 0.2.0 - 2026-12-21
 
 - Added pure typed Zustand selectors in `src/selectors.ts`: `selectBestCrossExchangeVenue`, `selectTopHyperliquidFunding`, `selectOrderBookImbalance`, `selectLiveL2BookImbalance`, `selectActiveStreamSummary`, and `computeOrderBookImbalance`.

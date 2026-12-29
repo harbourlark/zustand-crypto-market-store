@@ -16,6 +16,11 @@ import {
   type FundingSelectorOptions,
 } from './selectors.js';
 import type { ExchangeId } from './types.js';
+import {
+  crossExchangeWatchlistKey,
+  type CrossExchangeWatchlist,
+  type CrossExchangeWatchlistOptions,
+} from './watchlist.js';
 
 export { useShallow, useStore };
 
@@ -105,9 +110,7 @@ export function createCryptoMarketHooks(store: CryptoMarketStore) {
   /** Starts the shared allMids stream while any mounted component uses it, stops it when the last one unmounts. */
   function useHyperliquidMidsStream() {
     useEffect(() => {
-      const { startHyperliquidMidsStream, stopHyperliquidMidsStream } = store.getState();
-      startHyperliquidMidsStream();
-      return () => stopHyperliquidMidsStream();
+      return store.getState().subscribeHyperliquidMidsStream();
     }, []);
     return useCryptoMarketStore(
       useShallow((s) => ({ mids: s.mids, status: s.midsStreamStatus })),
@@ -119,16 +122,28 @@ export function createCryptoMarketHooks(store: CryptoMarketStore) {
     const base = normalizeBase(coin);
     useEffect(() => {
       if (!base) return;
-      const { startHyperliquidL2BookStream, stopHyperliquidL2BookStream } = store.getState();
-      startHyperliquidL2BookStream(base);
-      return () => stopHyperliquidL2BookStream(base);
+      return store.getState().subscribeHyperliquidL2BookStream(base);
     }, [base]);
     return useCryptoMarketStore((s) => s.liveOrderBooks[base]);
+  }
+
+  /** Keeps a shared cross-exchange watchlist refreshed while mounted. */
+  function useCrossExchangeWatchlist(
+    symbols: ReadonlyArray<string>,
+    options?: CrossExchangeWatchlistOptions,
+  ): CrossExchangeWatchlist | undefined {
+    const key = crossExchangeWatchlistKey(symbols, options);
+    useEffect(() => {
+      const [assets, config] = JSON.parse(key) as [string[], CrossExchangeWatchlistOptions];
+      return store.getState().subscribeCrossExchangeWatchlist(key, assets, config);
+    }, [key]);
+    return useCryptoMarketStore((s) => s.crossExchangeWatchlists[key]);
   }
 
   return {
     store,
     useCryptoMarketStore,
+    useCrossExchangeWatchlist,
     useCrossExchangeSpread,
     useOrderBook,
     useHyperliquidPerps,
@@ -153,6 +168,7 @@ const defaultHooks = createCryptoMarketHooks(getDefaultCryptoMarketStore());
 export const defaultCryptoMarketStore: CryptoMarketStore = defaultHooks.store;
 export const useCryptoMarketStore = defaultHooks.useCryptoMarketStore;
 export const useCrossExchangeSpread = defaultHooks.useCrossExchangeSpread;
+export const useCrossExchangeWatchlist = defaultHooks.useCrossExchangeWatchlist;
 export const useOrderBook = defaultHooks.useOrderBook;
 export const useHyperliquidPerps = defaultHooks.useHyperliquidPerps;
 export const useHyperliquidCandles = defaultHooks.useHyperliquidCandles;

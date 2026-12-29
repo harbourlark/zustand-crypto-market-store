@@ -22,6 +22,9 @@
     "build": "tsc",
     "typecheck": "tsc --noEmit",
     "smoke": "npm run build && node dist/smoke.js",
+    "build:examples": "tsc -p tsconfig.examples.json",
+    "example:watchlist": "npm run build:examples --silent && node dist/examples-build/examples/cross-exchange-watchlist.js",
+    "example:streams": "npm run build:examples --silent && node dist/examples-build/examples/shared-websocket-streams.js",
     "prepublishOnly": "npm run typecheck && npm run test",
     "test": "npm run build && node --test test/*.test.mjs"
   },
@@ -92,6 +95,7 @@
   "files": [
     "dist",
     "!dist/smoke.*",
+    "!dist/examples-build",
     "README.md",
     "LICENSE",
     "CHANGELOG.md",

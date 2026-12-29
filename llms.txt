@@ -14,7 +14,8 @@ npm install zustand-crypto-market-store
 
 ## Key Source Files
 
-- `src/store.ts`: Zustand v5 market store with `subscribeWithSelector` and live Hyperliquid WebSocket updates
+- `src/store.ts`: Zustand v5 market store with `subscribeWithSelector` and live Hyperliquid WebSocket updates; `subscribeHyperliquidMidsStream` and `subscribeHyperliquidL2BookStream` return idempotent release functions
+- `src/watchlist.ts`: Shared polling cross-exchange watchlists with stale quote tracking and price history; vanilla actions `subscribeCrossExchangeWatchlist` and `refreshCrossExchangeWatchlist`, and React hook `useCrossExchangeWatchlist`
 - `src/react.ts`: Typed React hooks for subscribing to tickers, spreads, and order-book slices
 - `src/selectors.ts`: Memoised selectors for cross-exchange prices, spreads, and market state
 - `src/clients.ts` and `src/exchanges.ts`: Exchange client wiring across all 10 active Siebly TypeScript SDKs
